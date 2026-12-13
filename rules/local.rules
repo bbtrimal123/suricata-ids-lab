@@ -1,0 +1,33 @@
+# ============================================================
+# Suricata IDS Lab - custom detection rules
+# Author: Babita Rimal | Lab use only (isolated host-only network)
+# Lab ranges: target 192.168.56.10 (Ubuntu + Suricata), attacker 192.168.56.20 (Kali)
+# SIDs 1000001+ are reserved for local rules.
+# ============================================================
+
+# --- Reconnaissance (MITRE ATT&CK T1046 Network Service Discovery) ---
+alert icmp any any -> $HOME_NET any (msg:"LAB RECON ICMP echo request to home net"; itype:8; threshold:type limit, track by_src, count 1, seconds 60; classtype:network-scan; sid:1000001; rev:1; metadata:mitre_technique_id T1046;)
+
+alert tcp any any -> $HOME_NET any (msg:"LAB RECON Possible TCP SYN port scan"; flags:S,12; threshold:type both, track by_src, count 20, seconds 10; classtype:attempted-recon; sid:1000002; rev:1; metadata:mitre_technique_id T1046;)
+
+# --- Credential access (T1110 Brute Force) ---
+alert tcp any any -> $HOME_NET 22 (msg:"LAB BRUTEFORCE Many SSH connections from one source"; flow:to_server; flags:S; threshold:type both, track by_src, count 6, seconds 60; classtype:attempted-admin; sid:1000003; rev:1; metadata:mitre_technique_id T1110;)
+
+alert tcp any any -> $HOME_NET 23 (msg:"LAB POLICY Telnet connection attempt"; flow:to_server; flags:S; classtype:policy-violation; sid:1000004; rev:1;)
+
+# --- Web attacks (T1190 Exploit Public-Facing Application) ---
+# Note: http.uri is normalised by Suricata (../ is resolved), so traversal uses http.uri.raw.
+alert http any any -> $HOME_NET any (msg:"LAB WEB Known scanner user-agent (sqlmap/nikto)"; flow:established,to_server; http.user_agent; pcre:"/(sqlmap|nikto)/i"; classtype:web-application-attack; sid:1000010; rev:1; metadata:mitre_technique_id T1190;)
+
+alert http any any -> $HOME_NET any (msg:"LAB WEB Directory traversal in URI"; flow:established,to_server; http.uri.raw; content:"../"; classtype:web-application-attack; sid:1000011; rev:1; metadata:mitre_technique_id T1190;)
+
+alert http any any -> $HOME_NET any (msg:"LAB WEB Possible SQL injection (UNION SELECT) in URI"; flow:established,to_server; http.uri; content:"union"; nocase; content:"select"; nocase; distance:0; classtype:web-application-attack; sid:1000012; rev:1; metadata:mitre_technique_id T1190;)
+
+# Deliberately noisy rule used in the tuning exercise (see docs/03-tuning.md).
+alert http any any -> $HOME_NET any (msg:"LAB INFO curl user-agent seen"; flow:established,to_server; http.user_agent; content:"curl/"; startswith; classtype:misc-activity; sid:1000013; rev:1;)
+
+# --- Command and control (T1071.004 DNS) ---
+alert dns any any -> any any (msg:"LAB C2 DNS query to simulated C2 domain"; dns.query; content:"c2.lab.test"; nocase; endswith; classtype:trojan-activity; sid:1000020; rev:1; metadata:mitre_technique_id T1071.004;)
+
+# --- Malware delivery (EICAR harmless test file) ---
+alert http any any -> any any (msg:"LAB MALWARE EICAR test file in HTTP response"; flow:established,to_client; file.data; content:"EICAR-STANDARD-ANTIVIRUS-TEST-FILE"; classtype:trojan-activity; sid:1000030; rev:1;)
