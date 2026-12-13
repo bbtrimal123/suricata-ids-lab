@@ -1,0 +1,4 @@
+*.pcap
+!tests/lab_test.pcap
+eve.json
+*.log
